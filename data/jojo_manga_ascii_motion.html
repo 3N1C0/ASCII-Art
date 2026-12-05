@@ -9,11 +9,49 @@
   canvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; touch-action: none; }
   #msg { position: fixed; inset: 0; display: none; place-items: center; font: 14px system-ui, sans-serif; color: #444; }
   #hint { position: fixed; left: 12px; bottom: 10px; font: 12px system-ui, sans-serif; color: #888; pointer-events: none; }
+
+  /* ---- Pomodoro window (Windows 98-style) ---- */
+  .win { position: fixed; top: 24px; right: 24px; width: 260px; z-index: 10; user-select: none;
+    background: #c0c0c0; padding: 3px; box-sizing: border-box;
+    border: 2px solid; border-color: #dfdfdf #000 #000 #dfdfdf;
+    box-shadow: inset -1px -1px #808080, inset 1px 1px #fff, 4px 4px 0 rgba(0,0,0,.25);
+    font: 12px Tahoma, Arial, sans-serif; color: #000; }
+  .title { display: flex; align-items: center; justify-content: space-between; height: 22px; padding: 0 4px 0 6px;
+    background: #000080; color: #fff; font: bold 13px "Courier New", monospace; cursor: move; touch-action: none; }
+  .title span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .xbtn { width: 18px; height: 16px; padding: 0; margin: 0; cursor: pointer; font: bold 12px Tahoma, sans-serif; line-height: 12px;
+    background: #c0c0c0; color: #000; border: 2px solid; border-color: #fff #000 #000 #fff; box-shadow: inset -1px -1px #808080; }
+  .xbtn:active { border-color: #000 #fff #fff #000; }
+  .wbody { padding: 12px 14px 14px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  .display { width: 100%; box-sizing: border-box; text-align: center; background: #fff; padding: 8px 0;
+    border: 2px solid; border-color: #808080 #fff #fff #808080; font: bold 44px "Courier New", monospace; letter-spacing: 2px; }
+  .status { width: 100%; box-sizing: border-box; padding: 3px 6px; background: #c0c0c0;
+    border: 2px solid; border-color: #808080 #fff #fff #808080; font: 12px "Courier New", monospace; }
+  .btns { display: flex; gap: 8px; justify-content: center; }
+  .btn { min-width: 64px; padding: 4px 10px; cursor: pointer; font: 12px Tahoma, Arial, sans-serif; color: #000;
+    background: #c0c0c0; border: 2px solid; border-color: #fff #000 #000 #fff; box-shadow: inset -1px -1px #808080; }
+  .btn:active:not(:disabled) { border-color: #000 #fff #fff #000; box-shadow: inset 1px 1px #808080; padding: 5px 9px 3px 11px; }
+  .btn:focus-visible { outline: 1px dotted #000; outline-offset: -5px; }
+  .btn:disabled { color: #808080; text-shadow: 1px 1px #fff; cursor: default; }
+  #pomoShow { position: fixed; right: 24px; bottom: 12px; z-index: 10; }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 <div id="msg">WebGL2 is not available in this browser.</div>
+<div class="win" id="pomo" role="dialog" aria-label="Pomodoro timer">
+  <div class="title" id="pomoTitle"><span>Pomodoro</span><button class="xbtn" id="pomoClose" title="Close" aria-label="Close">x</button></div>
+  <div class="wbody">
+    <div class="display" id="pomoTime" aria-live="off">25:00</div>
+    <div class="status" id="pomoStatus">Ready</div>
+    <div class="btns">
+      <button class="btn" id="pomoStart">Start</button>
+      <button class="btn" id="pomoPause" disabled>Pause</button>
+      <button class="btn" id="pomoRestart">Restart</button>
+    </div>
+  </div>
+</div>
+<button class="btn" id="pomoShow" hidden>Pomodoro</button>
 <div id="hint">Move the pointer to push characters · click to scatter</div>
 <script>
 // ---- data: the 250-column grid from the notebook's manga_ascii() ----
@@ -263,6 +301,95 @@ function frame(now) {
 layout();
 startScatter();
 requestAnimationFrame((now) => { last = now; frame(now); });
+
+// ---- Pomodoro timer (25 min), draggable window ----
+const POMO_TOTAL = 25 * 60 * 1000;
+let pomoRemaining = POMO_TOTAL, pomoEnd = 0, pomoRunning = false;
+const pomoEl = document.getElementById("pomo");
+const pomoTimeEl = document.getElementById("pomoTime");
+const pomoStatusEl = document.getElementById("pomoStatus");
+const pomoStartBtn = document.getElementById("pomoStart");
+const pomoPauseBtn = document.getElementById("pomoPause");
+const pomoShowBtn = document.getElementById("pomoShow");
+
+function pomoLeft() { return pomoRunning ? Math.max(0, pomoEnd - Date.now()) : pomoRemaining; }
+function pomoFmt(ms) {
+  const s = Math.ceil(ms / 1000);
+  return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
+}
+function pomoSetStatus(text) { pomoStatusEl.textContent = text; }
+function pomoRender() {
+  pomoTimeEl.textContent = pomoFmt(pomoLeft());
+  pomoStartBtn.disabled = pomoRunning;
+  pomoPauseBtn.disabled = !pomoRunning;
+}
+function pomoStart() {
+  if (pomoRunning) return;
+  if (pomoRemaining <= 0) pomoRemaining = POMO_TOTAL;
+  pomoEnd = Date.now() + pomoRemaining;
+  pomoRunning = true;
+  pomoSetStatus("Running...");
+  pomoRender();
+}
+function pomoPause() {
+  if (!pomoRunning) return;
+  pomoRemaining = Math.max(0, pomoEnd - Date.now());
+  pomoRunning = false;
+  pomoSetStatus("Paused");
+  pomoRender();
+}
+function pomoRestart() {
+  pomoRunning = false;
+  pomoRemaining = POMO_TOTAL;
+  pomoSetStatus("Ready");
+  pomoRender();
+}
+function pomoTick() {
+  if (!pomoRunning) return;
+  if (pomoEnd - Date.now() <= 0) {
+    pomoRunning = false;
+    pomoRemaining = 0;
+    pomoSetStatus("Time's up! Take a break.");
+  }
+  pomoRender();
+}
+document.getElementById("pomoStart").addEventListener("click", pomoStart);
+document.getElementById("pomoPause").addEventListener("click", pomoPause);
+document.getElementById("pomoRestart").addEventListener("click", pomoRestart);
+document.getElementById("pomoClose").addEventListener("click", () => { pomoEl.hidden = true; pomoShowBtn.hidden = false; });
+pomoShowBtn.addEventListener("click", () => { pomoEl.hidden = false; pomoShowBtn.hidden = true; });
+setInterval(pomoTick, 250);
+pomoRender();
+
+// drag by the title bar; the window stays inside the viewport
+(function () {
+  const bar = document.getElementById("pomoTitle");
+  let dragging = false, dx = 0, dy = 0;
+  bar.addEventListener("pointerdown", (e) => {
+    if (e.target.closest("button")) return;
+    const r = pomoEl.getBoundingClientRect();
+    pomoEl.style.left = r.left + "px";
+    pomoEl.style.top = r.top + "px";
+    pomoEl.style.right = "auto";
+    dx = e.clientX - r.left;
+    dy = e.clientY - r.top;
+    dragging = true;
+    bar.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  bar.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    const w = pomoEl.offsetWidth, h = pomoEl.offsetHeight;
+    const x = Math.min(Math.max(0, e.clientX - dx), window.innerWidth - w);
+    const y = Math.min(Math.max(0, e.clientY - dy), window.innerHeight - h);
+    pomoEl.style.left = x + "px";
+    pomoEl.style.top = y + "px";
+  });
+  const end = () => { dragging = false; };
+  bar.addEventListener("pointerup", end);
+  bar.addEventListener("pointercancel", end);
+})();
+
 </script>
 </body>
 </html>
