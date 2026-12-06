@@ -19,6 +19,7 @@ Produce one self-contained `index.html`: an image rendered as a grid of ASCII gl
    - `LIGHT_CUTOFF` around 0.85: anything lighter becomes `" "`.
    - For a dark page background, invert the mapping and use light glyphs.
 4. **Emit** `const ROWS = [...]` (strings of equal length) and `const GLYPHS = "..."` into the script. Spaces are never drawn and never become particles.
+5. **Colour (optional):** emit `const COLORS = [...]`, one string per row with 6 hex digits per cell (box-averaged RGB from the same grid, saturation boosted ~1.3). In the page, add a per-instance `vec3 a_col` attribute (uploaded once, `vertexAttribDivisor` 1), pass it to the fragment shader, and output `vec4(v_col, a)` instead of black. `make_rows.py` already prints this line.
 
 Generator: `make_rows.py` in this skill folder (Pillow only). Run `python3 .claude/skills/ascii-webgl-site/make_rows.py data/photo.jpg > rows.js`. Its logic:
 
